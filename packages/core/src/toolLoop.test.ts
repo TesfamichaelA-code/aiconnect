@@ -120,6 +120,27 @@ test('a catalog that cannot be read fails as the site\'s tools, whatever status 
   );
 });
 
+test('a catalog that fails with its own code keeps it', async () => {
+  const locked: ToolSource = { ...tools, listTools: async () => {
+    throw new WalletRequestError('locked', 423, undefined, 'wallet_locked');
+  } };
+  await assert.rejects(
+    runConversation({ session: scriptedSession([]), tools: locked, messages: [{ role: 'user', content: 'x' }] }),
+    { status: 423, code: 'wallet_locked' },
+  );
+});
+
+test('stopping a conversation while its catalog loads ends it as a stop, not as the site\'s tools', async () => {
+  const controller = new AbortController();
+  const stopped: ToolSource = { ...tools, listTools: (options) => new Promise((_, reject) => {
+    options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+    queueMicrotask(() => controller.abort());
+  }) };
+  await assert.rejects(runConversation({
+    session: scriptedSession([]), tools: stopped, signal: controller.signal, messages: [{ role: 'user', content: 'x' }],
+  }), (error) => (error as Error).name === 'AbortError');
+});
+
 test('a tool the model was not offered gets a tool error and never runs', async () => {
   const ran: string[] = [];
   const watched: ToolSource = { ...tools, callTool: async (name) => { ran.push(name); return 'found'; } };

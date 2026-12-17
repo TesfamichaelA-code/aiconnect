@@ -199,7 +199,8 @@ function interrupted(message: string): WalletRequestError {
 
 // Tools that cannot be loaded stop the question with their code, which the site words for the visitor, whatever
 // status their error carries: a 503 from the site's server is not the visitor's AI failing. Their own message stays
-// for the site's developer. A tool that fails once called answers the model, which says so.
+// for the site's developer, and a failure that already carries its code, such as the wallet's, keeps it. A tool that
+// fails once called answers the model, which says so.
 function toolsFailed(error: unknown): WalletRequestError {
   const message = error instanceof Error ? error.message : String(error);
   return new WalletRequestError(`The site's tools failed: ${message}`, TOOLS_FAILED_STATUS, undefined,
@@ -391,7 +392,7 @@ export async function runConversation(options: ConversationOptions): Promise<Cha
   // a catalog that cannot be read does not stop an answer that could not have used it.
   let catalog: Promise<ToolDefinition[]> | undefined;
   const catalogOf = (source: ToolSource) => catalog ??= source.listTools({ signal: run.signal }).catch((error) => {
-    throw toolsFailed(error);
+    throw error instanceof WalletRequestError && error.code ? error : toolsFailed(error);
   });
   await answerWaitingCalls(run, catalogOf);
   if (tools && options.allowedCall) {
