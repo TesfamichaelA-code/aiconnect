@@ -110,6 +110,16 @@ test('a run whose first step offers tools still stops when the catalog cannot be
   assert.equal(session.requests.length, 0);
 });
 
+test('a catalog that cannot be read fails as the site\'s tools, whatever status its error carries', async () => {
+  const unavailable: ToolSource = { ...tools, listTools: async () => {
+    throw Object.assign(new Error('Service Unavailable'), { status: 503 });
+  } };
+  await assert.rejects(
+    runConversation({ session: scriptedSession([]), tools: unavailable, messages: [{ role: 'user', content: 'x' }] }),
+    { name: 'WalletRequestError', status: 502, code: 'site_tools_failed', message: /Service Unavailable/ },
+  );
+});
+
 test('a tool the model was not offered gets a tool error and never runs', async () => {
   const ran: string[] = [];
   const watched: ToolSource = { ...tools, callTool: async (name) => { ran.push(name); return 'found'; } };
