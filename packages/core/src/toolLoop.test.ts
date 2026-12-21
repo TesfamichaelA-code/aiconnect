@@ -120,6 +120,17 @@ test('a catalog that cannot be read fails as the site\'s tools, whatever status 
   );
 });
 
+test('a listTools that throws before returning a promise fails as the site\'s tools and keeps its error', async () => {
+  const failing = Object.assign(new Error('Service Unavailable'), { status: 503 });
+  const unavailable: ToolSource = { ...tools, listTools: () => {
+    throw failing;
+  } };
+  await assert.rejects(
+    runConversation({ session: scriptedSession([]), tools: unavailable, messages: [{ role: 'user', content: 'x' }] }),
+    { name: 'WalletRequestError', status: 502, code: 'site_tools_failed', cause: failing },
+  );
+});
+
 test('a catalog that fails with its own code keeps it', async () => {
   const locked: ToolSource = { ...tools, listTools: async () => {
     throw new WalletRequestError('locked', 423, undefined, 'wallet_locked');
